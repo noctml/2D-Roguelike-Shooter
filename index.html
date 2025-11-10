@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <!-- 문서 기본 인코딩/뷰포트 설정 -->
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- 페이지 제목: 브라우저 탭/북마크 표시 -->
+  <title>WebGL Roguelike – v20.0</title>
+
+  <style>
+    /* 전체 배경 및 캔버스가 화면을 꽉 채우도록 설정 */
+    html, body { margin:0; height:100%; background:#0b0f14; }
+    /* WebGL 렌더 타깃: 포커스 가능(tabindex)이며 outline 제거 */
+    #gl { display:block; width:100vw; height:100vh; outline:none; }
+
+    /* 좌하단 조작 힌트 박스 */
+    .hint {
+      position: fixed; left: 12px; bottom: 12px; padding: 8px 10px;
+      font: 12px/1.4 system-ui, sans-serif; color:#cbd5e1;
+      background:#0b0f14cc; /* 반투명 배경 */
+      border:1px solid #243445; border-radius:8px; user-select:none;
+    }
+    .hint b { color:#e2e8f0 }
+
+    /* 전체 화면을 덮는 오버레이 계열(게임오버/레벨업/보스 인트로) 공통 베이스 */
+    .overlay, .levelup, .bossIntro {
+      position: fixed; inset: 0; display:none; place-items:center;
+      background: rgba(6,10,14,0.72); /* 살짝 어두운 반투명 */
+      backdrop-filter: blur(2px);      /* 배경 흐림 효과 */
+    }
+
+    /* 중앙 카드형 컨테이너(오버레이 내부) */
+    .box {
+      padding: 24px; border-radius: 14px; background:#0f172a; border:1px solid #233046;
+      color:#e2e8f0; font:15px/1.5 system-ui, sans-serif; text-align:center; min-width:300px;
+    }
+    .box h1 { margin:0 0 8px; font-size:22px }
+    .box p  { margin:0 0 16px; color:#94a3b8 }
+
+    /* 기본 버튼 스타일 (키보드/마우스 상호작용에 적절) */
+    .btn {
+      appearance:none; border:1px solid #334155; background:#1e293b; color:#e2e8f0;
+      border-radius:12px; padding:10px 14px; cursor:pointer; font-weight:600;
+    }
+    .btn:hover { background:#0ea5e9; border-color:#0ea5e9; color:#0b1020 }
+
+    /* 레벨업 카드 선택 영역(3개 그리드) */
+    .cards { display:grid; gap:12px; grid-template-columns: repeat(3, minmax(200px, 1fr)); }
+    .card  { border:1px solid #233046; background:#0b1324; border-radius:14px; padding:14px; text-align:left; cursor:pointer; }
+    .card h3 { margin:0 0 6px; font-size:16px; color:#e2e8f0 }
+    .card p  { margin:0; font-size:13px; color:#9fb1c8 }
+
+    /* 우상단 버전 뱃지 */
+    .badge { position: fixed; right: 10px; top: 8px; font:12px/1 system-ui; color:#94a3b8; opacity:.85 }
+
+    /* 보스 인트로 문자열(대형 타이프) */
+    .bossText {
+      font-weight:900; font-size: clamp(36px,8vw,120px); color:#e2e8f0;
+      text-shadow:0 4px 18px rgba(14,165,233,.7); letter-spacing:.06em; white-space:pre; transform:scale(1.5);
+    }
+
+    /* 상단 중앙 보스 체력바 컨테이너(초기 숨김) */
+    .bossbar {
+      position:fixed; left:50%; top:20px; transform:translateX(-50%);
+      width:min(900px,90vw); padding:8px 12px; border-radius:14px;
+      background:rgba(2,6,12,.55); border:1px solid #233046; color:#e2e8f0;
+      font:14px/1.2 system-ui; display:none;
+    }
+    .bossbar-name { font-weight:800; margin-bottom:8px; text-align:center; }
+    .bossbar-track { width:100%; height:14px; background:#172133; border-radius:999px; overflow:hidden; }
+    .bossbar-fill  { width:0%; height:100%; background:linear-gradient(90deg,#ef4444,#f59e0b); }
+
+    /* 치트 알림(좌하단, 힌트 위쪽). 기존 인라인 스타일을 CSS로 이전 */
+    #cheatToasts {
+      position: fixed; left: 12px; bottom: 92px; display: grid; gap: 6px; z-index: 20;
+    }
+  </style>
+
+  <!-- 파비콘: 데이터 URL(SVG). 별도 파일 없이 로드되도록 구성 -->
+  <link
+    rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%230ea5e9'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-size='28' fill='white'%3Ev20%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+  <!-- 현재 빌드 버전(디버깅/확인용) -->
+  <div class="badge" aria-hidden="true">v20.0</div>
+
+  <!-- WebGL 캔버스: 키보드 포커스를 받을 수 있도록 tabindex 설정 -->
+  <canvas id="gl" tabindex="0" aria-label="게임 화면(WebGL)"></canvas>
+
+  <!-- 조작법/치트키 안내. 게임과 독립된 레이어로 고정 표시 -->
+  <div class="hint" role="note" aria-live="polite">
+    W/A/S/D 이동 • 마우스 조준 • 좌클릭 연사<br/>
+    보스: 5/15/30킬 • 레벨업 3택1<br/><br/>
+    [치트키]<br/>
+    무기 전환: <b>1)연사</b> / <b>2)마법</b> / <b>3)폭탄</b><br/>
+    보스 생성: <b>K</b><br/>
+    레벨업: <b>L</b><br/>
+  </div>
+
+  <audio id="BGM" src="BGM.mp3" loop preload="auto"></audio>
+  <audio id="BasicWeapon" src="BasicWeapon.mp3" preload="auto"></audio>
+  <audio id="Bomb" src="Bomb.mp3" preload="auto"></audio>
+  <audio id="BombThrowing" src="BombThrowing.mp3" preload="auto"></audio>
+  <audio id="GunFire" src="GunFire.mp3" preload="auto"></audio>
+  <audio id="Magic" src="Magic.mp3" loop preload="auto"></audio>
+  <audio id="Damage" src="Damage.mp3" preload="auto"></audio>
+  <audio id="BossLanding" src="BossLanding.mp3" preload="auto"></audio>
+  
+  <!-- 게임오버 오버레이: 다시하기 버튼으로 resetGame() 트리거 -->
+  <div id="gameOver" class="overlay" aria-hidden="true">
+    <div class="box" role="dialog" aria-modal="true" aria-labelledby="go-title">
+      <h1 id="go-title">Game Over</h1>
+      <p>다시 도전할까요?</p>
+      <button id="restartBtn" class="btn">다시하기</button>
+    </div>
+  </div>
+
+  <!-- 레벨업 선택 오버레이: JS에서 카드 3개 동적 생성 -->
+  <div id="levelUp" class="levelup" aria-hidden="true">
+    <div class="box" style="max-width:980px;" role="dialog" aria-modal="true" aria-labelledby="lvl-title">
+      <h1 id="lvl-title">레벨 업! 아이템을 고르세요</h1>
+      <!-- 다음 레벨까지 남은 킬 수 동적 표기 -->
+      <p id="levelInfo">킬 보상</p>
+      <!-- 3장 선택 카드가 들어갈 컨테이너 -->
+      <div id="cardWrap" class="cards"></div>
+    </div>
+  </div>
+
+  <!-- 보스 인트로 오버레이: 큰 텍스트로 연출, 잠깐 표시 후 자동 복귀 -->
+  <div id="bossIntro" class="bossIntro" aria-hidden="true">
+    <div class="bossText" id="bossText"></div>
+  </div>
+
+  <!-- 상단 중앙 보스 HP 바: 보스 교전 중에만 표시/갱신 -->
+  <div id="bossBar" class="bossbar" aria-hidden="true" aria-label="보스 체력바">
+    <div id="bossBarName" class="bossbar-name">보스</div>
+    <div class="bossbar-track"><div id="bossBarFill" class="bossbar-fill"></div></div>
+  </div>
+
+  <!-- v20 메인 게임 스크립트: defer로 DOM 파싱 완료 후 실행 -->
+  <script src="game.js?v=20.0" defer></script>
+
+  <!-- 치트/이벤트 토스트: 작은 알림용 컨테이너(콘텐츠는 JS에서 추가/제거) -->
+  <div id="cheatToasts"></div>
+</body>
+</html>
