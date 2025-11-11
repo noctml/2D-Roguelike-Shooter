@@ -1,7 +1,8 @@
 # 2D-Roguelike-Shooter
-2D Roguelike Shooting game made with only WebGL 1.0.
+**2D Roguelike Shooting game made with only WebGL 1.0!**
+<img width="721" height="478" alt="Image" src="https://github.com/user-attachments/assets/8465fda9-79b9-4888-9294-29af5ae2cb95" />
 
-### How to Play?
+## How to Play?
 ### 1. Clone the Repository
 ```bash
 git clone https://github.com/noctml/2D-Roguelike-Shooter.git
